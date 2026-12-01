@@ -1,0 +1,105 @@
+services:
+  axon-server:
+    image: axoniq/axonserver
+    ports: ["8024:8024", "8124:8124"]
+
+  kafka:
+    image: apache/kafka:3.7.0
+    ports: ["9092:9092"]
+    environment:
+      KAFKA_NODE_ID: 1
+      KAFKA_PROCESS_ROLES: broker,controller
+      KAFKA_LISTENERS: PLAINTEXT://:9092,CONTROLLER://:9093
+      KAFKA_ADVERTISED_LISTENERS: PLAINTEXT://kafka:9092
+      KAFKA_CONTROLLER_LISTENER_NAMES: CONTROLLER
+      KAFKA_LISTENER_SECURITY_PROTOCOL_MAP: CONTROLLER:PLAINTEXT,PLAINTEXT:PLAINTEXT
+      KAFKA_CONTROLLER_QUORUM_VOTERS: 1@kafka:9093
+      KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR: 1
+      KAFKA_TRANSACTION_STATE_LOG_MIN_ISR: 1
+
+  mysql:
+    image: mysql:8
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+    healthcheck:
+      test: ["CMD", "mysqladmin", "ping", "-h", "localhost", "-proot"]
+      interval: 5s
+      retries: 20
+
+  keycloak:
+    image: quay.io/keycloak/keycloak:24.0
+    command: start-dev --import-realm
+    ports: ["8080:8080"]
+    environment:
+      KEYCLOAK_ADMIN: admin
+      KEYCLOAK_ADMIN_PASSWORD: admin
+    volumes:
+      - ./keycloak/tp-realm.json:/opt/keycloak/data/import/tp-realm.json
+
+  discovery-service:
+    build: { context: ., args: { SERVICE: discovery-service } }
+    ports: ["8761:8761"]
+
+  gateway-service:
+    build: { context: ., args: { SERVICE: gateway-service } }
+    ports: ["8888:8888"]
+    restart: on-failure
+    environment:
+      EUREKA_URL: http://discovery-service:8761/eureka
+      JWK_URI: http://keycloak:8080/realms/tp/protocol/openid-connect/certs
+    depends_on: [discovery-service, keycloak]
+
+  customer-service:
+    build: { context: ., args: { SERVICE: customer-service } }
+    restart: on-failure
+    environment:
+      EUREKA_URL: http://discovery-service:8761/eureka
+      MYSQL_URL: jdbc:mysql://mysql:3306/customerdb?createDatabaseIfNotExist=true
+      AXON_SERVER: axon-server
+    depends_on:
+      mysql: { condition: service_healthy }
+      axon-server: { condition: service_started }
+      discovery-service: { condition: service_started }
+
+  inventory-service:
+    build: { context: ., args: { SERVICE: inventory-service } }
+    restart: on-failure
+    environment:
+      EUREKA_URL: http://discovery-service:8761/eureka
+      MYSQL_URL: jdbc:mysql://mysql:3306/inventorydb?createDatabaseIfNotExist=true
+      AXON_SERVER: axon-server
+    depends_on:
+      mysql: { condition: service_healthy }
+      axon-server: { condition: service_started }
+      discovery-service: { condition: service_started }
+
+  order-service:
+    build: { context: ., args: { SERVICE: order-service } }
+    restart: on-failure
+    environment:
+      EUREKA_URL: http://discovery-service:8761/eureka
+      MYSQL_URL: jdbc:mysql://mysql:3306/orderdb?createDatabaseIfNotExist=true
+      AXON_SERVER: axon-server
+      KAFKA: kafka:9092
+    depends_on:
+      mysql: { condition: service_healthy }
+      axon-server: { condition: service_started }
+      kafka: { condition: service_started }
+      discovery-service: { condition: service_started }
+
+  analytics-service:
+    build: { context: ., args: { SERVICE: analytics-service } }
+    restart: on-failure
+    environment:
+      EUREKA_URL: http://discovery-service:8761/eureka
+      KAFKA: kafka:9092
+    depends_on: [kafka, discovery-service]
+
+  frontend:
+    image: nginx:alpine
+    ports: ["3000:80"]
+    volumes:
+      - ./frontend/index.html:/usr/share/nginx/html/index.html
+      - ./frontend/nginx.conf:/etc/nginx/conf.d/default.conf
+    depends_on: [gateway-service]

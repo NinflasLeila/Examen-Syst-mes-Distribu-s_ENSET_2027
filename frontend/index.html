@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="UTF-8">
+<title>TP Event Sourcing & CQRS</title>
+<style>
+  body { font-family: sans-serif; max-width: 900px; margin: 20px auto; }
+  input, select { margin: 2px; padding: 4px; }
+  fieldset { margin-bottom: 15px; }
+  pre { background: #eee; padding: 8px; max-height: 200px; overflow: auto; }
+</style>
+</head>
+<body>
+<h1>TP Event Sourcing & CQRS</h1>
+
+<fieldset id="login"><legend>Connexion (Keycloak)</legend>
+  <input id="u" value="user"> <input id="p" type="password" value="user">
+  <button onclick="login()">Se connecter</button> <span id="msg"></span>
+</fieldset>
+
+<fieldset><legend>Clients</legend>
+  <input id="c_name" placeholder="nom"> <input id="c_addr" placeholder="adresse">
+  <input id="c_mail" placeholder="email"> <input id="c_tel" placeholder="téléphone">
+  <button onclick="addCustomer()">Ajouter</button>
+  <pre id="customers"></pre>
+</fieldset>
+
+<fieldset><legend>Catégories</legend>
+  <input id="cat_name" placeholder="nom"> <input id="cat_desc" placeholder="description">
+  <button onclick="addCategory()">Ajouter</button>
+  <pre id="categories"></pre>
+</fieldset>
+
+<fieldset><legend>Produits</legend>
+  <input id="p_name" placeholder="nom"> <input id="p_price" placeholder="prix" size="6">
+  <input id="p_qty" placeholder="quantité" size="6"> <input id="p_cat" placeholder="id catégorie">
+  <select id="p_state"><option>DISPONIBLE</option><option>RUPTURE</option><option>PRODUCTION</option><option>ABANDON</option></select>
+  <button onclick="addProduct()">Ajouter</button>
+  <pre id="products"></pre>
+</fieldset>
+
+<fieldset><legend>Commandes</legend>
+  <input id="o_cust" placeholder="id client"> <input id="o_addr" placeholder="adresse livraison"><br>
+  Ligne : <input id="o_prod" placeholder="id produit"> <input id="o_qty" placeholder="quantité" size="6">
+  <input id="o_price" placeholder="prix unitaire" size="8"> <input id="o_disc" placeholder="remise %" size="6">
+  <button onclick="addOrder()">Commander</button>
+  <pre id="orders"></pre>
+</fieldset>
+
+<fieldset><legend>Analytics temps réel (fenêtres de 5 s)</legend>
+  <pre id="analytics"></pre>
+</fieldset>
+
+<script>
+let token = null;
+const v = id => document.getElementById(id).value;
+const show = (id, data) => document.getElementById(id).textContent = JSON.stringify(data, null, 1);
+
+async function login() {
+  const r = await fetch("http://localhost:8080/realms/tp/protocol/openid-connect/token", {
+    method: "POST",
+    headers: { "Content-Type": "application/x-www-form-urlencoded" },
+    body: new URLSearchParams({ grant_type: "password", client_id: "frontend", username: v("u"), password: v("p") })
+  });
+  if (!r.ok) { document.getElementById("msg").textContent = "Échec"; return; }
+  token = (await r.json()).access_token;
+  document.getElementById("msg").textContent = "Connecté";
+  refresh();
+}
+
+async function api(path, method = "GET", body) {
+  const r = await fetch("/api/" + path, {
+    method,
+    headers: { "Authorization": "Bearer " + token, "Content-Type": "application/json" },
+    body: body ? JSON.stringify(body) : undefined
+  });
+  return r.json().catch(() => null);
+}
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+async function refresh() {
+  if (!token) return;
+  show("customers", await api("customer-service/customers"));
+  show("categories", await api("inventory-service/categories"));
+  show("products", await api("inventory-service/products"));
+  show("orders", await api("order-service/orders"));
+  show("analytics", await api("analytics-service/analytics"));
+}
+
+async function addCustomer() {
+  await api("customer-service/customers", "POST", { name: v("c_name"), address: v("c_addr"), email: v("c_mail"), phone: v("c_tel") });
+  await wait(500); refresh();
+}
+async function addCategory() {
+  await api("inventory-service/categories", "POST", { name: v("cat_name"), description: v("cat_desc") });
+  await wait(500); refresh();
+}
+async function addProduct() {
+  await api("inventory-service/products", "POST", { name: v("p_name"), price: +v("p_price"), quantity: +v("p_qty"), state: v("p_state"), categoryId: v("p_cat") });
+  await wait(500); refresh();
+}
+async function addOrder() {
+  const today = new Date().toISOString().slice(0, 10);
+  await api("order-service/orders", "POST", {
+    customerId: v("o_cust"), orderDate: today, deliveryDate: today, deliveryAddress: v("o_addr"),
+    lines: [{ id: crypto.randomUUID(), productId: v("o_prod"), quantity: +v("o_qty"), unitPrice: +v("o_price"), discount: +v("o_disc") }]
+  });
+  await wait(500); refresh();
+}
+setInterval(refresh, 5000);
+</script>
+</body>
+</html>

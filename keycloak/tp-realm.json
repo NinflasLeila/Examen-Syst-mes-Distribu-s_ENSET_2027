@@ -1,0 +1,14 @@
+{
+  "realm": "tp",
+  "enabled": true,
+  "sslRequired": "none",
+  "clients": [
+    { "clientId": "frontend", "enabled": true, "publicClient": true,
+      "directAccessGrantsEnabled": true, "redirectUris": ["*"], "webOrigins": ["*"] }
+  ],
+  "users": [
+    { "username": "user", "enabled": true, "emailVerified": true,
+      "email": "user@tp.com", "firstName": "User", "lastName": "Test",
+      "credentials": [ { "type": "password", "value": "user", "temporary": false } ] }
+  ]
+}
