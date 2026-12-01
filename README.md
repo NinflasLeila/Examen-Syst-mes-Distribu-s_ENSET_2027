@@ -1,4 +1,4 @@
-# TP – Système distribué Event Sourcing + CQRS
+# Examen blanc– Système distribué Event Sourcing + CQRS
 
 Gestion de commandes avec **Spring Boot / Spring Cloud**, **Axon Framework + Axon Server** (Event Store),
 **MySQL** (côté Query), **Kafka + Kafka Streams** (analytics), **Keycloak** (OAuth2/OIDC) et un frontend HTML/JS.
