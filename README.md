@@ -110,3 +110,5 @@ Endpoints (via la gateway `http://localhost:8888/<service>/...`) :
 - Pas de Config Service (la configuration est dans chaque `application.properties`).
 - Pas de lien métier automatique entre services (ex. décrémenter le stock à la commande).
 - Sécurité : JWT Keycloak vérifié uniquement au niveau de la Gateway ; le frontend utilise le flux « password » pour rester simple.
+
+## Author : NINEFLAS Leila
